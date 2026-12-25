@@ -143,9 +143,10 @@ const RedeployAssetsSchema = z
   })
   .strict();
 
-// The v1 binding subset (IMPLEMENTATION_PLAN.md M3). Values pass through to
-// metadata.bindings verbatim; the discriminated union keeps each type's
-// required fields honest.
+// Values pass through to metadata.bindings verbatim; the discriminated union
+// keeps each type's required fields honest. Shapes follow the OpenAPI schemas
+// `workers_binding_kind_*` (checked 2026-12-24). Durable Objects and Workflows
+// are left out: they need class migrations, which no tool here sends.
 const BindingSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("plain_text"),
@@ -166,15 +167,85 @@ const BindingSchema = z.discriminatedUnion("type", [
     type: z.literal("r2_bucket"),
     name: z.string().describe("Variable name exposed to the Worker"),
     bucket_name: z.string().describe("R2 bucket name"),
+    jurisdiction: z
+      .enum(["eu", "fedramp", "fedramp-high", "us"])
+      .optional()
+      .describe("Required for a bucket created in a jurisdiction"),
   }),
   z.object({
     type: z.literal("d1"),
     name: z.string().describe("Variable name exposed to the Worker"),
-    id: z.string().describe("D1 database ID"),
+    database_id: z.string().describe("D1 database ID"),
   }),
   z.object({
     type: z.literal("assets"),
     name: z.string().describe("Variable name for the Worker's own static assets (e.g. ASSETS)"),
+  }),
+  z.object({
+    type: z.literal("json"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    json: z.unknown().describe("Any JSON value; the Worker reads it already parsed"),
+  }),
+  z.object({
+    type: z.literal("queue"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    queue_name: z.string().describe("Queue to send messages to"),
+  }),
+  z.object({
+    type: z.literal("service"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    service: z.string().describe("Name of the Worker to call"),
+    entrypoint: z.string().optional().describe("Named entrypoint of that Worker (default: its default export)"),
+  }),
+  z.object({
+    type: z.literal("ratelimit"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    namespace_id: z
+      .string()
+      .regex(/^\d+$/, "namespace_id must be a whole number, e.g. '1001'")
+      .describe("Counter ID you choose: a whole number as a string. Bindings with the same ID share one count"),
+    simple: z.object({
+      limit: z.number().int().positive().describe("Requests allowed per period"),
+      period: z.union([z.literal(10), z.literal(60)]).describe("Period in seconds: 10 or 60"),
+    }),
+  }),
+  z.object({
+    type: z.literal("hyperdrive"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    id: z.string().describe("Hyperdrive configuration ID"),
+  }),
+  z.object({
+    type: z.literal("vectorize"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    index_name: z.string().describe("Vectorize index name"),
+  }),
+  z.object({
+    type: z.literal("analytics_engine"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    dataset: z.string().describe("Analytics Engine dataset name"),
+  }),
+  z.object({
+    type: z.literal("send_email"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+    destination_address: z.string().optional().describe("Only allow sending to this address"),
+    allowed_destination_addresses: z.array(z.string()).optional().describe("Only allow sending to these addresses"),
+    allowed_sender_addresses: z.array(z.string()).optional().describe("Only allow sending from these addresses"),
+  }),
+  z.object({
+    type: z.literal("ai"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+  }),
+  z.object({
+    type: z.literal("browser"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+  }),
+  z.object({
+    type: z.literal("images"),
+    name: z.string().describe("Variable name exposed to the Worker"),
+  }),
+  z.object({
+    type: z.literal("version_metadata"),
+    name: z.string().describe("Variable name exposed to the Worker"),
   }),
 ]);
 
@@ -1033,7 +1104,7 @@ export function buildServer(workers: WorkersClient): McpServer {
     {
       title: "Deploy Worker",
       description:
-        "Upload and deploy a Worker script (ES modules) with optional bindings (plain_text, secret_text, kv_namespace, r2_bucket, d1, assets). Replaces the Worker's code and binding set if it already exists; existing secrets are kept unless you pass a binding with the same name. Each module is either inline content or a local file path; prefer path for bundled or large code (the server reads the file, so the source stays out of the conversation, and binary .wasm modules work). Set keep_assets to retain a site's static assets while updating code. By default a new Worker is served on workers.dev.",
+        "Upload and deploy a Worker script (ES modules) with optional bindings (plain_text, json, secret_text, kv_namespace, r2_bucket, d1, assets, queue, service, ratelimit, hyperdrive, vectorize, analytics_engine, send_email, ai, browser, images, version_metadata). Replaces the Worker's code and binding set if it already exists; existing secrets are kept unless you pass a binding with the same name. Each module is either inline content or a local file path; prefer path for bundled or large code (the server reads the file, so the source stays out of the conversation, and binary .wasm modules work). Set keep_assets to retain a site's static assets while updating code. By default a new Worker is served on workers.dev.",
       inputSchema: DeployWorkerSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },

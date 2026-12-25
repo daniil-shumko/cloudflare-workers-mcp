@@ -135,8 +135,8 @@ Invariants for anything touching versions (`IMPLEMENTATION_PLAN.md` §10):
 
 ## Toolchain constraints (do not "fix" these)
 
-- **No `--dts` in the build**: TypeScript 7's Go compiler has no programmatic
-  API until 7.1, so tsup's dts step crashes. This is a bin-only package; it
+- **No `--dts` in the build**: tsup's dts step crashes on TypeScript 7, 7.1
+  included (checked Dec 2026). This is a bin-only package; it
   ships no declarations on purpose.
 - **MCP SDK v2** (since 2026-11-05): runtime dep `@modelcontextprotocol/server`,
   dev-only `@modelcontextprotocol/client` (tests). Don't reintroduce the v1

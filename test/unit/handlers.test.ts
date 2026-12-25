@@ -188,6 +188,40 @@ test("deploy_worker keeps the live version's secrets via pinned inherit bindings
   }
 });
 
+test("deploy_worker passes every binding type through unchanged", async () => {
+  const cf = fakeCloudflare({
+    ...existingRoutes([]),
+    [`POST /workers/${NAME}/versions?deploy=true`]: { result: { id: "v-2", number: 2 } },
+  });
+  const mcp = await connect();
+  const bindings = [
+    { type: "json", name: "CONFIG", json: { plans: [1, 2] } },
+    { type: "kv_namespace", name: "CACHE", namespace_id: "kv-1" },
+    { type: "r2_bucket", name: "FILES", bucket_name: "files", jurisdiction: "eu" },
+    { type: "d1", name: "DB", database_id: "db-1" },
+    { type: "queue", name: "JOBS", queue_name: "jobs" },
+    { type: "service", name: "AUTH", service: "auth", entrypoint: "Admin" },
+    { type: "ratelimit", name: "LIMIT", namespace_id: "1001", simple: { limit: 20, period: 60 } },
+    { type: "hyperdrive", name: "PG", id: "hd-1" },
+    { type: "vectorize", name: "INDEX", index_name: "docs" },
+    { type: "analytics_engine", name: "STATS", dataset: "stats" },
+    { type: "send_email", name: "MAIL", allowed_sender_addresses: ["shop@example.com"] },
+    { type: "ai", name: "AI" },
+    { type: "browser", name: "BROWSER" },
+    { type: "images", name: "IMAGES" },
+    { type: "version_metadata", name: "VERSION" },
+  ];
+  try {
+    const res = await mcp.call("deploy_worker", { script_name: NAME, ...code, bindings });
+    assert.equal(res.isError, false, JSON.stringify(res.payload));
+    const body = cf.calls.find((c) => c.method === "POST")?.body as { bindings: unknown[] };
+    assert.deepEqual(body.bindings, bindings);
+  } finally {
+    await mcp.close();
+    cf.restore();
+  }
+});
+
 test("deploy_worker uploads a module from a local file path (issue #1)", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cf-mcp-unit-mod-"));
   const src = "export default { fetch() { return new Response('from disk') } }";
